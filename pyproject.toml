@@ -7,3 +7,9 @@ dependencies = [
     "django-environ>=0.14.0",
     "psycopg[binary]>=3.3.8",
 ]
+
+[dependency-groups]
+dev = ["ruff>=0.17.4"]
+
+[tool.ruff]
+extend-exclude = ["*/migrations/*"]
