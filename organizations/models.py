@@ -1,6 +1,7 @@
 import uuid
 
 from django.db import models
+from django.utils.translation import gettext_lazy as _
 
 
 class Organization(models.Model):
@@ -14,7 +15,7 @@ class Organization(models.Model):
             models.CheckConstraint(
                 condition=~models.Q(name__regex=r"^\s*$"),
                 name="organization_name_not_blank",
-                violation_error_message="Organization name cannot be blank.",
+                violation_error_message=_("Organization name cannot be blank."),
             )
         ]
 
