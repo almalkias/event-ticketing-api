@@ -1,6 +1,7 @@
 import uuid
 
 import pytest
+from django.db import IntegrityError
 
 from organizations.tests.factories import OrganizationFactory
 
@@ -18,3 +19,10 @@ def test_each_organization_gets_a_different_public_id():
     second = OrganizationFactory()
 
     assert first.public_id != second.public_id
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("blank_name", ["", "   ", "\t\n"])
+def test_organization_name_cannot_be_blank(blank_name):
+    with pytest.raises(IntegrityError):
+        OrganizationFactory(name=blank_name)

@@ -9,5 +9,14 @@ class Organization(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=~models.Q(name__regex=r"^\s*$"),
+                name="organization_name_not_blank",
+                violation_error_message="Organization name cannot be blank.",
+            )
+        ]
+
     def __str__(self):
         return self.name
