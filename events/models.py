@@ -3,6 +3,8 @@ import uuid
 from django.db import models
 from django.utils.translation import gettext_lazy as _
 
+from core.constraints import not_blank
+
 
 class EventStatus(models.TextChoices):
     DRAFT = "draft", _("Draft")
@@ -30,6 +32,21 @@ class Event(models.Model):
     )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            not_blank("title", _("Event title cannot be blank.")),
+            models.CheckConstraint(
+                condition=models.Q(ends_at__gt=models.F("starts_at")),
+                name="event_ends_after_start",
+                violation_error_message=_("Event must end after it starts."),
+            ),
+            models.CheckConstraint(
+                condition=models.Q(status__in=EventStatus.values),
+                name="event_status_valid",
+                violation_error_message=_("Invalid event status."),
+            ),
+        ]
 
     def __str__(self):
         return self.title
