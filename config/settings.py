@@ -43,6 +43,8 @@ INSTALLED_APPS = [
     "events",
 ]
 
+INSTALLED_APPS += env.list("EXTRA_APPS", default=[])
+
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
