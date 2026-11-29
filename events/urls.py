@@ -5,5 +5,5 @@ from events import views
 app_name = "events"
 
 urlpatterns = [
-    path("events/", views.event_list, name="event-list"),
+    path("events/", views.EventListView.as_view(), name="event-list"),
 ]
