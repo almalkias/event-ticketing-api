@@ -1,7 +1,7 @@
-from rest_framework.generics import ListAPIView
+from rest_framework.generics import ListAPIView, RetrieveAPIView
 
 from events.models import Event, EventStatus
-from events.serializers import EventSerializer
+from events.serializers import EventDetailSerializer, EventSerializer
 
 
 class EventListView(ListAPIView):
@@ -11,3 +11,11 @@ class EventListView(ListAPIView):
         .order_by("starts_at")
     )
     serializer_class = EventSerializer
+
+
+class EventDetailView(RetrieveAPIView):
+    queryset = Event.objects.filter(status=EventStatus.PUBLISHED).select_related(
+        "organization"
+    )
+    serializer_class = EventDetailSerializer
+    lookup_field = "public_id"

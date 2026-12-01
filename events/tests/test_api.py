@@ -1,3 +1,5 @@
+import uuid
+
 import pytest
 from django.urls import reverse
 
@@ -41,3 +43,51 @@ def test_event_list_returns_only_public_fields(client):
         "starts_at",
         "organization",
     }
+
+
+def detail_url(event_id):
+    return reverse("events:event-detail", kwargs={"public_id": event_id})
+
+
+@pytest.mark.django_db
+def test_event_detail_returns_full_fields(client):
+    event = EventFactory(status=EventStatus.PUBLISHED)
+
+    response = client.get(detail_url(event.public_id))
+
+    assert response.status_code == 200
+    assert set(response.json()) == {
+        "id",
+        "title",
+        "city",
+        "starts_at",
+        "organization",
+        "description",
+        "venue",
+        "ends_at",
+    }
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("status", [EventStatus.DRAFT, EventStatus.CANCELLED])
+def test_unpublished_event_detail_returns_404(client, status):
+    event = EventFactory(status=status)
+
+    response = client.get(detail_url(event.public_id))
+
+    assert response.status_code == 404
+
+
+@pytest.mark.django_db
+def test_unknown_event_returns_404(client):
+    response = client.get(detail_url(uuid.uuid4()))
+
+    assert response.status_code == 404
+
+
+@pytest.mark.django_db
+def test_event_detail_uses_a_single_query(client, django_assert_num_queries):
+    event = EventFactory(status=EventStatus.PUBLISHED)
+
+    with django_assert_num_queries(1):
+        client.get(detail_url(event.public_id))
