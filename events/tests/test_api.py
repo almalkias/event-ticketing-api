@@ -65,6 +65,7 @@ def test_event_detail_returns_full_fields(client):
         "description",
         "venue",
         "ends_at",
+        "ticket_types",
     }
 
 
@@ -86,8 +87,8 @@ def test_unknown_event_returns_404(client):
 
 
 @pytest.mark.django_db
-def test_event_detail_uses_a_single_query(client, django_assert_num_queries):
+def test_event_detail_uses_two_queries(client, django_assert_num_queries):
     event = EventFactory(status=EventStatus.PUBLISHED)
 
-    with django_assert_num_queries(1):
+    with django_assert_num_queries(2):
         client.get(detail_url(event.public_id))
