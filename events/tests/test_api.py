@@ -153,3 +153,19 @@ def test_create_event_saves_a_draft_in_the_url_organization(client):
     event = Event.objects.get(public_id=response.json()["id"])
     assert event.organization == organization
     assert event.status == EventStatus.DRAFT
+
+
+@pytest.mark.django_db
+def test_create_event_rejects_end_before_start(client):
+    organization = OrganizationFactory()
+    client.force_login(UserFactory())
+
+    response = client.post(
+        create_url(organization.public_id),
+        {**VALID_EVENT, "ends_at": "2027-02-01T10:00:00+03:00"},
+        content_type="application/json",
+    )
+
+    assert response.status_code == 400
+    assert "ends_at" in response.json()
+    assert not Event.objects.exists()

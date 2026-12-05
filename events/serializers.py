@@ -1,3 +1,4 @@
+from django.utils.translation import gettext_lazy as _
 from rest_framework import serializers
 
 from events.models import Event, TicketType
@@ -49,3 +50,10 @@ class EventCreateSerializer(serializers.ModelSerializer):
             "status",
         ]
         read_only_fields = ["status"]
+
+    def validate(self, attrs):
+        if attrs["ends_at"] <= attrs["starts_at"]:
+            raise serializers.ValidationError(
+                {"ends_at": _("Event must end after it starts.")}
+            )
+        return attrs
