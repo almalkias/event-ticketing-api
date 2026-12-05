@@ -4,8 +4,13 @@ from decimal import Decimal
 import pytest
 from django.urls import reverse
 
-from events.models import EventStatus
-from events.tests.factories import EventFactory, TicketTypeFactory
+from accounts.tests.factories import UserFactory
+from events.models import Event, EventStatus
+from events.tests.factories import (
+    EventFactory,
+    OrganizationFactory,
+    TicketTypeFactory,
+)
 
 
 @pytest.mark.django_db
@@ -105,3 +110,46 @@ def test_event_detail_lists_ticket_types_cheapest_first(client):
 
     names = [ticket["name"] for ticket in response.json()["ticket_types"]]
     assert names == ["Regular", "VIP"]
+
+
+def create_url(organization_id):
+    return reverse(
+        "events:organization-event-create", kwargs={"organization_id": organization_id}
+    )
+
+
+VALID_EVENT = {
+    "title": "Riyadh Book Fair",
+    "venue": "Riyadh Front",
+    "city": "Riyadh",
+    "starts_at": "2027-02-01T18:00:00+03:00",
+    "ends_at": "2027-02-01T23:00:00+03:00",
+}
+
+
+@pytest.mark.django_db
+def test_create_event_requires_login(client):
+    organization = OrganizationFactory()
+
+    response = client.post(
+        create_url(organization.public_id), VALID_EVENT, content_type="application/json"
+    )
+
+    assert response.status_code == 403
+
+
+@pytest.mark.django_db
+def test_create_event_saves_a_draft_in_the_url_organization(client):
+    organization = OrganizationFactory()
+    client.force_login(UserFactory())
+
+    response = client.post(
+        create_url(organization.public_id),
+        {**VALID_EVENT, "status": "published"},
+        content_type="application/json",
+    )
+
+    assert response.status_code == 201
+    event = Event.objects.get(public_id=response.json()["id"])
+    assert event.organization == organization
+    assert event.status == EventStatus.DRAFT

@@ -9,4 +9,9 @@ urlpatterns = [
     path(
         "events/<uuid:public_id>/", views.EventDetailView.as_view(), name="event-detail"
     ),
+    path(
+        "organizations/<uuid:organization_id>/events/",
+        views.EventCreateView.as_view(),
+        name="organization-event-create",
+    ),
 ]

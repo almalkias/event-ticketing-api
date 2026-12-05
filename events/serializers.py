@@ -31,3 +31,21 @@ class EventDetailSerializer(EventSerializer):
             "ends_at",
             "ticket_types",
         ]
+
+
+class EventCreateSerializer(serializers.ModelSerializer):
+    id = serializers.UUIDField(source="public_id", read_only=True)
+
+    class Meta:
+        model = Event
+        fields = [
+            "id",
+            "title",
+            "description",
+            "venue",
+            "city",
+            "starts_at",
+            "ends_at",
+            "status",
+        ]
+        read_only_fields = ["status"]
