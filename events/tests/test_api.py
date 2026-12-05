@@ -1,10 +1,11 @@
 import uuid
+from decimal import Decimal
 
 import pytest
 from django.urls import reverse
 
 from events.models import EventStatus
-from events.tests.factories import EventFactory
+from events.tests.factories import EventFactory, TicketTypeFactory
 
 
 @pytest.mark.django_db
@@ -92,3 +93,15 @@ def test_event_detail_uses_two_queries(client, django_assert_num_queries):
 
     with django_assert_num_queries(2):
         client.get(detail_url(event.public_id))
+
+
+@pytest.mark.django_db
+def test_event_detail_lists_ticket_types_cheapest_first(client):
+    event = EventFactory(status=EventStatus.PUBLISHED)
+    TicketTypeFactory(event=event, name="VIP", price=Decimal("400.00"))
+    TicketTypeFactory(event=event, name="Regular", price=Decimal("100.00"))
+
+    response = client.get(detail_url(event.public_id))
+
+    names = [ticket["name"] for ticket in response.json()["ticket_types"]]
+    assert names == ["Regular", "VIP"]
