@@ -14,4 +14,14 @@ urlpatterns = [
         views.EventCreateView.as_view(),
         name="organization-event-create",
     ),
+    path(
+        "events/<uuid:public_id>/publish/",
+        views.EventPublishView.as_view(),
+        name="event-publish",
+    ),
+    path(
+        "events/<uuid:public_id>/cancel/",
+        views.EventCancelView.as_view(),
+        name="event-cancel",
+    ),
 ]

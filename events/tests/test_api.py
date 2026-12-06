@@ -169,3 +169,66 @@ def test_create_event_rejects_end_before_start(client):
     assert response.status_code == 400
     assert "ends_at" in response.json()
     assert not Event.objects.exists()
+
+
+def publish_url(event_id):
+    return reverse("events:event-publish", kwargs={"public_id": event_id})
+
+
+def cancel_url(event_id):
+    return reverse("events:event-cancel", kwargs={"public_id": event_id})
+
+
+@pytest.mark.django_db
+def test_publish_requires_login(client):
+    event = EventFactory()
+
+    response = client.post(publish_url(event.public_id))
+
+    assert response.status_code == 403
+
+
+@pytest.mark.django_db
+def test_publish_ready_draft_returns_the_published_event(client):
+    event = EventFactory()
+    TicketTypeFactory(event=event)
+    client.force_login(UserFactory())
+
+    response = client.post(publish_url(event.public_id))
+
+    assert response.status_code == 200
+    assert response.json()["id"] == str(event.public_id)
+    event.refresh_from_db()
+    assert event.status == EventStatus.PUBLISHED
+
+
+@pytest.mark.django_db
+def test_publish_without_ticket_types_returns_409_with_reason(client):
+    event = EventFactory()
+    client.force_login(UserFactory())
+
+    response = client.post(publish_url(event.public_id))
+
+    assert response.status_code == 409
+    assert "ticket type" in response.json()["detail"]
+
+
+@pytest.mark.django_db
+def test_publish_unknown_event_returns_404(client):
+    client.force_login(UserFactory())
+
+    response = client.post(publish_url(uuid.uuid4()))
+
+    assert response.status_code == 404
+
+
+@pytest.mark.django_db
+def test_cancel_published_event(client):
+    event = EventFactory(status=EventStatus.PUBLISHED)
+    client.force_login(UserFactory())
+
+    response = client.post(cancel_url(event.public_id))
+
+    assert response.status_code == 200
+    event.refresh_from_db()
+    assert event.status == EventStatus.CANCELLED

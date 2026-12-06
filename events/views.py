@@ -1,7 +1,10 @@
 from django.db.models import Prefetch
 from django.shortcuts import get_object_or_404
+from rest_framework import status
 from rest_framework.generics import CreateAPIView, ListAPIView, RetrieveAPIView
 from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
+from rest_framework.views import APIView
 
 from events.models import Event, EventStatus, TicketType
 from events.serializers import (
@@ -9,6 +12,7 @@ from events.serializers import (
     EventDetailSerializer,
     EventSerializer,
 )
+from events.services import EventTransitionError, cancel_event, publish_event
 from organizations.models import Organization
 
 
@@ -43,3 +47,29 @@ class EventCreateView(CreateAPIView):
             Organization, public_id=self.kwargs["organization_id"]
         )
         serializer.save(organization=organization)
+
+
+class EventPublishView(APIView):
+    # TODO(M5): only owners/admins of the event's organization
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, public_id):
+        event = get_object_or_404(Event, public_id=public_id)
+        try:
+            publish_event(event)
+        except EventTransitionError as error:
+            return Response({"detail": str(error)}, status=status.HTTP_409_CONFLICT)
+        return Response(EventDetailSerializer(event).data)
+
+
+class EventCancelView(APIView):
+    # TODO(M5): only owners/admins of the event's organization
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, public_id):
+        event = get_object_or_404(Event, public_id=public_id)
+        try:
+            cancel_event(event)
+        except EventTransitionError as error:
+            return Response({"detail": str(error)}, status=status.HTTP_409_CONFLICT)
+        return Response(EventDetailSerializer(event).data)
