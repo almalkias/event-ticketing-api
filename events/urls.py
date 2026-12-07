@@ -7,7 +7,7 @@ app_name = "events"
 urlpatterns = [
     path("events/", views.EventListView.as_view(), name="event-list"),
     path(
-        "events/<uuid:public_id>/", views.EventDetailView.as_view(), name="event-detail"
+        "events/<uuid:event_id>/", views.EventDetailView.as_view(), name="event-detail"
     ),
     path(
         "organizations/<uuid:organization_id>/events/",
@@ -15,13 +15,18 @@ urlpatterns = [
         name="organization-event-create",
     ),
     path(
-        "events/<uuid:public_id>/publish/",
+        "events/<uuid:event_id>/publish/",
         views.EventPublishView.as_view(),
         name="event-publish",
     ),
     path(
-        "events/<uuid:public_id>/cancel/",
+        "events/<uuid:event_id>/cancel/",
         views.EventCancelView.as_view(),
         name="event-cancel",
+    ),
+    path(
+        "organizations/<uuid:organization_id>/events/<uuid:event_id>/",
+        views.OrganizationEventDetailView.as_view(),
+        name="organization-event-detail",
     ),
 ]

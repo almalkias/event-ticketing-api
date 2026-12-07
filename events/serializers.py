@@ -34,7 +34,7 @@ class EventDetailSerializer(EventSerializer):
         ]
 
 
-class EventCreateSerializer(serializers.ModelSerializer):
+class EventWriteSerializer(serializers.ModelSerializer):
     id = serializers.UUIDField(source="public_id", read_only=True)
 
     class Meta:
@@ -52,7 +52,9 @@ class EventCreateSerializer(serializers.ModelSerializer):
         read_only_fields = ["status"]
 
     def validate(self, attrs):
-        if attrs["ends_at"] <= attrs["starts_at"]:
+        starts_at = attrs.get("starts_at", getattr(self.instance, "starts_at", None))
+        ends_at = attrs.get("ends_at", getattr(self.instance, "ends_at", None))
+        if ends_at <= starts_at:
             raise serializers.ValidationError(
                 {"ends_at": _("Event must end after it starts.")}
             )

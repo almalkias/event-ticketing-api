@@ -1,16 +1,21 @@
 from django.db.models import Prefetch
 from django.shortcuts import get_object_or_404
 from rest_framework import status
-from rest_framework.generics import CreateAPIView, ListAPIView, RetrieveAPIView
+from rest_framework.generics import (
+    CreateAPIView,
+    ListAPIView,
+    RetrieveAPIView,
+    RetrieveUpdateAPIView,
+)
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from events.models import Event, EventStatus, TicketType
 from events.serializers import (
-    EventCreateSerializer,
     EventDetailSerializer,
     EventSerializer,
+    EventWriteSerializer,
 )
 from events.services import EventTransitionError, cancel_event, publish_event
 from organizations.models import Organization
@@ -35,10 +40,11 @@ class EventDetailView(RetrieveAPIView):
     )
     serializer_class = EventDetailSerializer
     lookup_field = "public_id"
+    lookup_url_kwarg = "event_id"
 
 
 class EventCreateView(CreateAPIView):
-    serializer_class = EventCreateSerializer
+    serializer_class = EventWriteSerializer
     # TODO(M5): only members of this organization
     permission_classes = [IsAuthenticated]
 
@@ -53,8 +59,8 @@ class EventPublishView(APIView):
     # TODO(M5): only owners/admins of the event's organization
     permission_classes = [IsAuthenticated]
 
-    def post(self, request, public_id):
-        event = get_object_or_404(Event, public_id=public_id)
+    def post(self, request, event_id):
+        event = get_object_or_404(Event, public_id=event_id)
         try:
             publish_event(event)
         except EventTransitionError as error:
@@ -66,10 +72,24 @@ class EventCancelView(APIView):
     # TODO(M5): only owners/admins of the event's organization
     permission_classes = [IsAuthenticated]
 
-    def post(self, request, public_id):
-        event = get_object_or_404(Event, public_id=public_id)
+    def post(self, request, event_id):
+        event = get_object_or_404(Event, public_id=event_id)
         try:
             cancel_event(event)
         except EventTransitionError as error:
             return Response({"detail": str(error)}, status=status.HTTP_409_CONFLICT)
         return Response(EventDetailSerializer(event).data)
+
+
+class OrganizationEventDetailView(RetrieveUpdateAPIView):
+    serializer_class = EventWriteSerializer
+    # TODO(M5): only members of this organization
+    permission_classes = [IsAuthenticated]
+    lookup_field = "public_id"
+    lookup_url_kwarg = "event_id"
+    http_method_names = ["get", "patch", "head", "options"]
+
+    def get_queryset(self):
+        return Event.objects.filter(
+            organization__public_id=self.kwargs["organization_id"]
+        )

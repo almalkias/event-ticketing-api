@@ -52,7 +52,7 @@ def test_event_list_returns_only_public_fields(client):
 
 
 def detail_url(event_id):
-    return reverse("events:event-detail", kwargs={"public_id": event_id})
+    return reverse("events:event-detail", kwargs={"event_id": event_id})
 
 
 @pytest.mark.django_db
@@ -172,11 +172,11 @@ def test_create_event_rejects_end_before_start(client):
 
 
 def publish_url(event_id):
-    return reverse("events:event-publish", kwargs={"public_id": event_id})
+    return reverse("events:event-publish", kwargs={"event_id": event_id})
 
 
 def cancel_url(event_id):
-    return reverse("events:event-cancel", kwargs={"public_id": event_id})
+    return reverse("events:event-cancel", kwargs={"event_id": event_id})
 
 
 @pytest.mark.django_db
