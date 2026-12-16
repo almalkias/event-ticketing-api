@@ -1,6 +1,7 @@
 from django.db.models import Prefetch
 from django.shortcuts import get_object_or_404
 from rest_framework import status
+from rest_framework.exceptions import APIException
 from rest_framework.generics import (
     CreateAPIView,
     ListAPIView,
@@ -17,8 +18,18 @@ from events.serializers import (
     EventSerializer,
     EventWriteSerializer,
 )
-from events.services import EventTransitionError, cancel_event, publish_event
+from events.services import (
+    EventTransitionError,
+    cancel_event,
+    ensure_event_is_editable,
+    publish_event,
+)
 from organizations.models import Organization
+
+
+class Conflict(APIException):
+    status_code = status.HTTP_409_CONFLICT
+    default_code = "conflict"
 
 
 class EventListView(ListAPIView):
@@ -93,3 +104,10 @@ class OrganizationEventDetailView(RetrieveUpdateAPIView):
         return Event.objects.filter(
             organization__public_id=self.kwargs["organization_id"]
         )
+
+    def perform_update(self, serializer):
+        try:
+            ensure_event_is_editable(serializer.instance)
+        except EventTransitionError as error:
+            raise Conflict(str(error)) from error
+        serializer.save()

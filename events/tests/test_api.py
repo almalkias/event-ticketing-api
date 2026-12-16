@@ -1,3 +1,4 @@
+import datetime
 import uuid
 from decimal import Decimal
 
@@ -232,3 +233,84 @@ def test_cancel_published_event(client):
     assert response.status_code == 200
     event.refresh_from_db()
     assert event.status == EventStatus.CANCELLED
+
+
+def organizer_detail_url(organization_id, event_id):
+    return reverse(
+        "events:organization-event-detail",
+        kwargs={"organization_id": organization_id, "event_id": event_id},
+    )
+
+
+@pytest.mark.django_db
+def test_organizer_can_see_a_draft(client):
+    event = EventFactory()
+    client.force_login(UserFactory())
+
+    response = client.get(
+        organizer_detail_url(event.organization.public_id, event.public_id)
+    )
+
+    assert response.status_code == 200
+    assert response.json()["status"] == EventStatus.DRAFT
+
+
+@pytest.mark.django_db
+def test_event_from_another_organization_returns_404(client):
+    event = EventFactory()
+    other_organization = OrganizationFactory()
+    client.force_login(UserFactory())
+
+    response = client.get(
+        organizer_detail_url(other_organization.public_id, event.public_id)
+    )
+
+    assert response.status_code == 404
+
+
+@pytest.mark.django_db
+def test_patch_changes_only_the_sent_fields(client):
+    event = EventFactory(title="Old title", city="Riyadh")
+    client.force_login(UserFactory())
+
+    response = client.patch(
+        organizer_detail_url(event.organization.public_id, event.public_id),
+        {"title": "New title"},
+        content_type="application/json",
+    )
+
+    assert response.status_code == 200
+    event.refresh_from_db()
+    assert event.title == "New title"
+    assert event.city == "Riyadh"
+
+
+@pytest.mark.django_db
+def test_patch_rejects_end_before_current_start(client):
+    event = EventFactory()
+    client.force_login(UserFactory())
+
+    response = client.patch(
+        organizer_detail_url(event.organization.public_id, event.public_id),
+        {"ends_at": (event.starts_at - datetime.timedelta(hours=1)).isoformat()},
+        content_type="application/json",
+    )
+
+    assert response.status_code == 400
+    assert "ends_at" in response.json()
+
+
+@pytest.mark.django_db
+def test_cancelled_event_cannot_be_edited(client):
+    event = EventFactory(status=EventStatus.CANCELLED, title="Old title")
+    client.force_login(UserFactory())
+
+    response = client.patch(
+        organizer_detail_url(event.organization.public_id, event.public_id),
+        {"title": "New title"},
+        content_type="application/json",
+    )
+
+    assert response.status_code == 409
+    event.refresh_from_db()
+    assert event.title == "Old title"

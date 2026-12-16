@@ -28,3 +28,8 @@ def cancel_event(event: Event) -> Event:
     event.status = EventStatus.CANCELLED
     event.save(update_fields=["status", "updated_at"])
     return event
+
+
+def ensure_event_is_editable(event: Event) -> None:
+    if event.status == EventStatus.CANCELLED:
+        raise EventTransitionError(_("Cancelled events cannot be edited."))
