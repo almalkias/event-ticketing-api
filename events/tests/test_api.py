@@ -172,19 +172,25 @@ def test_create_event_rejects_end_before_start(client):
     assert not Event.objects.exists()
 
 
-def publish_url(event_id):
-    return reverse("events:event-publish", kwargs={"event_id": event_id})
+def publish_url(organization_id, event_id):
+    return reverse(
+        "events:event-publish",
+        kwargs={"organization_id": organization_id, "event_id": event_id},
+    )
 
 
-def cancel_url(event_id):
-    return reverse("events:event-cancel", kwargs={"event_id": event_id})
+def cancel_url(organization_id, event_id):
+    return reverse(
+        "events:event-cancel",
+        kwargs={"organization_id": organization_id, "event_id": event_id},
+    )
 
 
 @pytest.mark.django_db
 def test_publish_requires_login(client):
     event = EventFactory()
 
-    response = client.post(publish_url(event.public_id))
+    response = client.post(publish_url(event.organization.public_id, event.public_id))
 
     assert response.status_code == 403
 
@@ -195,7 +201,7 @@ def test_publish_ready_draft_returns_the_published_event(client):
     TicketTypeFactory(event=event)
     client.force_login(UserFactory())
 
-    response = client.post(publish_url(event.public_id))
+    response = client.post(publish_url(event.organization.public_id, event.public_id))
 
     assert response.status_code == 200
     assert response.json()["id"] == str(event.public_id)
@@ -208,7 +214,7 @@ def test_publish_without_ticket_types_returns_409_with_reason(client):
     event = EventFactory()
     client.force_login(UserFactory())
 
-    response = client.post(publish_url(event.public_id))
+    response = client.post(publish_url(event.organization.public_id, event.public_id))
 
     assert response.status_code == 409
     assert "ticket type" in response.json()["detail"]
@@ -218,7 +224,7 @@ def test_publish_without_ticket_types_returns_409_with_reason(client):
 def test_publish_unknown_event_returns_404(client):
     client.force_login(UserFactory())
 
-    response = client.post(publish_url(uuid.uuid4()))
+    response = client.post(publish_url(OrganizationFactory().public_id, uuid.uuid4()))
 
     assert response.status_code == 404
 
@@ -228,7 +234,7 @@ def test_cancel_published_event(client):
     event = EventFactory(status=EventStatus.PUBLISHED)
     client.force_login(UserFactory())
 
-    response = client.post(cancel_url(event.public_id))
+    response = client.post(cancel_url(event.organization.public_id, event.public_id))
 
     assert response.status_code == 200
     event.refresh_from_db()
@@ -266,6 +272,21 @@ def test_event_from_another_organization_returns_404(client):
     )
 
     assert response.status_code == 404
+
+
+@pytest.mark.django_db
+def test_publish_event_from_another_organization_returns_404(client):
+    event = EventFactory()
+    TicketTypeFactory(event=event)
+    client.force_login(UserFactory())
+
+    response = client.post(
+        publish_url(OrganizationFactory().public_id, event.public_id)
+    )
+
+    assert response.status_code == 404
+    event.refresh_from_db()
+    assert event.status == EventStatus.DRAFT
 
 
 @pytest.mark.django_db

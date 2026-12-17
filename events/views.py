@@ -70,8 +70,10 @@ class EventPublishView(APIView):
     # TODO(M5): only owners/admins of the event's organization
     permission_classes = [IsAuthenticated]
 
-    def post(self, request, event_id):
-        event = get_object_or_404(Event, public_id=event_id)
+    def post(self, request, organization_id, event_id):
+        event = get_object_or_404(
+            Event, organization__public_id=organization_id, public_id=event_id
+        )
         try:
             publish_event(event)
         except EventTransitionError as error:
@@ -83,8 +85,10 @@ class EventCancelView(APIView):
     # TODO(M5): only owners/admins of the event's organization
     permission_classes = [IsAuthenticated]
 
-    def post(self, request, event_id):
-        event = get_object_or_404(Event, public_id=event_id)
+    def post(self, request, organization_id, event_id):
+        event = get_object_or_404(
+            Event, organization__public_id=organization_id, public_id=event_id
+        )
         try:
             cancel_event(event)
         except EventTransitionError as error:
