@@ -136,7 +136,7 @@ def test_create_event_requires_login(client):
         create_url(organization.public_id), VALID_EVENT, content_type="application/json"
     )
 
-    assert response.status_code == 403
+    assert response.status_code == 401
 
 
 @pytest.mark.django_db
@@ -192,7 +192,7 @@ def test_publish_requires_login(client):
 
     response = client.post(publish_url(event.organization.public_id, event.public_id))
 
-    assert response.status_code == 403
+    assert response.status_code == 401
 
 
 @pytest.mark.django_db
