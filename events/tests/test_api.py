@@ -5,13 +5,9 @@ from decimal import Decimal
 import pytest
 from django.urls import reverse
 
-from accounts.tests.factories import UserFactory
 from events.models import Event, EventStatus
-from events.tests.factories import (
-    EventFactory,
-    OrganizationFactory,
-    TicketTypeFactory,
-)
+from events.tests.factories import EventFactory, TicketTypeFactory
+from organizations.tests.factories import MembershipFactory, OrganizationFactory
 
 
 @pytest.mark.django_db
@@ -142,7 +138,8 @@ def test_create_event_requires_login(client):
 @pytest.mark.django_db
 def test_create_event_saves_a_draft_in_the_url_organization(client):
     organization = OrganizationFactory()
-    client.force_login(UserFactory())
+    membership = MembershipFactory(organization=organization)
+    client.force_login(membership.user)
 
     response = client.post(
         create_url(organization.public_id),
@@ -159,7 +156,8 @@ def test_create_event_saves_a_draft_in_the_url_organization(client):
 @pytest.mark.django_db
 def test_create_event_rejects_end_before_start(client):
     organization = OrganizationFactory()
-    client.force_login(UserFactory())
+    membership = MembershipFactory(organization=organization)
+    client.force_login(membership.user)
 
     response = client.post(
         create_url(organization.public_id),
@@ -199,7 +197,8 @@ def test_publish_requires_login(client):
 def test_publish_ready_draft_returns_the_published_event(client):
     event = EventFactory()
     TicketTypeFactory(event=event)
-    client.force_login(UserFactory())
+    user = MembershipFactory(organization=event.organization).user
+    client.force_login(user)
 
     response = client.post(publish_url(event.organization.public_id, event.public_id))
 
@@ -212,7 +211,8 @@ def test_publish_ready_draft_returns_the_published_event(client):
 @pytest.mark.django_db
 def test_publish_without_ticket_types_returns_409_with_reason(client):
     event = EventFactory()
-    client.force_login(UserFactory())
+    user = MembershipFactory(organization=event.organization).user
+    client.force_login(user)
 
     response = client.post(publish_url(event.organization.public_id, event.public_id))
 
@@ -222,9 +222,9 @@ def test_publish_without_ticket_types_returns_409_with_reason(client):
 
 @pytest.mark.django_db
 def test_publish_unknown_event_returns_404(client):
-    client.force_login(UserFactory())
-
-    response = client.post(publish_url(OrganizationFactory().public_id, uuid.uuid4()))
+    organization = OrganizationFactory()
+    client.force_login(MembershipFactory(organization=organization).user)
+    response = client.post(publish_url(organization.public_id, uuid.uuid4()))
 
     assert response.status_code == 404
 
@@ -232,7 +232,8 @@ def test_publish_unknown_event_returns_404(client):
 @pytest.mark.django_db
 def test_cancel_published_event(client):
     event = EventFactory(status=EventStatus.PUBLISHED)
-    client.force_login(UserFactory())
+    user = MembershipFactory(organization=event.organization).user
+    client.force_login(user)
 
     response = client.post(cancel_url(event.organization.public_id, event.public_id))
 
@@ -251,7 +252,8 @@ def organizer_detail_url(organization_id, event_id):
 @pytest.mark.django_db
 def test_organizer_can_see_a_draft(client):
     event = EventFactory()
-    client.force_login(UserFactory())
+    user = MembershipFactory(organization=event.organization).user
+    client.force_login(user)
 
     response = client.get(
         organizer_detail_url(event.organization.public_id, event.public_id)
@@ -265,7 +267,7 @@ def test_organizer_can_see_a_draft(client):
 def test_event_from_another_organization_returns_404(client):
     event = EventFactory()
     other_organization = OrganizationFactory()
-    client.force_login(UserFactory())
+    client.force_login(MembershipFactory(organization=other_organization).user)
 
     response = client.get(
         organizer_detail_url(other_organization.public_id, event.public_id)
@@ -278,11 +280,10 @@ def test_event_from_another_organization_returns_404(client):
 def test_publish_event_from_another_organization_returns_404(client):
     event = EventFactory()
     TicketTypeFactory(event=event)
-    client.force_login(UserFactory())
+    other_organization = OrganizationFactory()
+    client.force_login(MembershipFactory(organization=other_organization).user)
 
-    response = client.post(
-        publish_url(OrganizationFactory().public_id, event.public_id)
-    )
+    response = client.post(publish_url(other_organization.public_id, event.public_id))
 
     assert response.status_code == 404
     event.refresh_from_db()
@@ -292,7 +293,8 @@ def test_publish_event_from_another_organization_returns_404(client):
 @pytest.mark.django_db
 def test_patch_changes_only_the_sent_fields(client):
     event = EventFactory(title="Old title", city="Riyadh")
-    client.force_login(UserFactory())
+    user = MembershipFactory(organization=event.organization).user
+    client.force_login(user)
 
     response = client.patch(
         organizer_detail_url(event.organization.public_id, event.public_id),
@@ -309,7 +311,8 @@ def test_patch_changes_only_the_sent_fields(client):
 @pytest.mark.django_db
 def test_patch_rejects_end_before_current_start(client):
     event = EventFactory()
-    client.force_login(UserFactory())
+    user = MembershipFactory(organization=event.organization).user
+    client.force_login(user)
 
     response = client.patch(
         organizer_detail_url(event.organization.public_id, event.public_id),
@@ -324,7 +327,8 @@ def test_patch_rejects_end_before_current_start(client):
 @pytest.mark.django_db
 def test_cancelled_event_cannot_be_edited(client):
     event = EventFactory(status=EventStatus.CANCELLED, title="Old title")
-    client.force_login(UserFactory())
+    user = MembershipFactory(organization=event.organization).user
+    client.force_login(user)
 
     response = client.patch(
         organizer_detail_url(event.organization.public_id, event.public_id),

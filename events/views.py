@@ -25,6 +25,7 @@ from events.services import (
     publish_event,
 )
 from organizations.models import Organization
+from organizations.permissions import IsOrganizationMember
 
 
 class Conflict(APIException):
@@ -56,8 +57,7 @@ class EventDetailView(RetrieveAPIView):
 
 class EventCreateView(CreateAPIView):
     serializer_class = EventWriteSerializer
-    # TODO(M5): only members of this organization
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsOrganizationMember]
 
     def perform_create(self, serializer):
         organization = get_object_or_404(
@@ -67,7 +67,6 @@ class EventCreateView(CreateAPIView):
 
 
 class EventPublishView(APIView):
-    # TODO(M5): only owners/admins of the event's organization
     permission_classes = [IsAuthenticated]
 
     def post(self, request, organization_id, event_id):
@@ -82,8 +81,7 @@ class EventPublishView(APIView):
 
 
 class EventCancelView(APIView):
-    # TODO(M5): only owners/admins of the event's organization
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsOrganizationMember]
 
     def post(self, request, organization_id, event_id):
         event = get_object_or_404(
@@ -98,8 +96,7 @@ class EventCancelView(APIView):
 
 class OrganizationEventDetailView(RetrieveUpdateAPIView):
     serializer_class = EventWriteSerializer
-    # TODO(M5): only members of this organization
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsOrganizationMember]
     lookup_field = "public_id"
     lookup_url_kwarg = "event_id"
     http_method_names = ["get", "patch", "head", "options"]
