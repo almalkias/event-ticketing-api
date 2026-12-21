@@ -67,7 +67,7 @@ class EventCreateView(CreateAPIView):
 
 
 class EventPublishView(APIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsOrganizationMember]
 
     def post(self, request, organization_id, event_id):
         event = get_object_or_404(

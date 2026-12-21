@@ -339,3 +339,30 @@ def test_cancelled_event_cannot_be_edited(client):
     assert response.status_code == 409
     event.refresh_from_db()
     assert event.title == "Old title"
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ("method", "url_name", "with_event"),
+    [
+        ("post", "events:organization-event-create", False),
+        ("get", "events:organization-event-detail", True),
+        ("patch", "events:organization-event-detail", True),
+        ("post", "events:event-publish", True),
+        ("post", "events:event-cancel", True),
+    ],
+)
+def test_non_member_gets_404_on_organizer_endpoints(
+    client, method, url_name, with_event
+):
+    event = EventFactory()
+    kwargs = {"organization_id": event.organization.public_id}
+    if with_event:
+        kwargs["event_id"] = event.public_id
+    client.force_login(MembershipFactory().user)  # member of a *different* org
+
+    response = getattr(client, method)(
+        reverse(url_name, kwargs=kwargs), {}, content_type="application/json"
+    )
+
+    assert response.status_code == 404
