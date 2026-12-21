@@ -6,7 +6,6 @@ from rest_framework.generics import (
     CreateAPIView,
     ListAPIView,
     RetrieveAPIView,
-    RetrieveUpdateAPIView,
 )
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
@@ -94,21 +93,25 @@ class EventCancelView(APIView):
         return Response(EventDetailSerializer(event).data)
 
 
-class OrganizationEventDetailView(RetrieveUpdateAPIView):
-    serializer_class = EventWriteSerializer
+class OrganizationEventDetailView(APIView):
     permission_classes = [IsAuthenticated, IsOrganizationMember]
-    lookup_field = "public_id"
-    lookup_url_kwarg = "event_id"
-    http_method_names = ["get", "patch", "head", "options"]
 
-    def get_queryset(self):
-        return Event.objects.filter(
-            organization__public_id=self.kwargs["organization_id"]
+    def get_event(self, organization_id, event_id):
+        return get_object_or_404(
+            Event, organization__public_id=organization_id, public_id=event_id
         )
 
-    def perform_update(self, serializer):
+    def get(self, request, organization_id, event_id):
+        event = self.get_event(organization_id, event_id)
+        return Response(EventWriteSerializer(event).data)
+
+    def patch(self, request, organization_id, event_id):
+        event = self.get_event(organization_id, event_id)
+        serializer = EventWriteSerializer(event, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
         try:
-            ensure_event_is_editable(serializer.instance)
+            ensure_event_is_editable(event)
         except EventTransitionError as error:
             raise Conflict(str(error)) from error
         serializer.save()
+        return Response(serializer.data)
