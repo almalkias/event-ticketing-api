@@ -24,7 +24,7 @@ from events.services import (
     publish_event,
 )
 from organizations.models import Organization
-from organizations.permissions import IsOrganizationMember
+from organizations.permissions import IsOrganizationAdmin, IsOrganizationMember
 
 
 class Conflict(APIException):
@@ -66,7 +66,7 @@ class EventCreateView(CreateAPIView):
 
 
 class EventPublishView(APIView):
-    permission_classes = [IsAuthenticated, IsOrganizationMember]
+    permission_classes = [IsAuthenticated, IsOrganizationAdmin]
 
     def post(self, request, organization_id, event_id):
         event = get_object_or_404(
@@ -80,7 +80,7 @@ class EventPublishView(APIView):
 
 
 class EventCancelView(APIView):
-    permission_classes = [IsAuthenticated, IsOrganizationMember]
+    permission_classes = [IsAuthenticated, IsOrganizationAdmin]
 
     def post(self, request, organization_id, event_id):
         event = get_object_or_404(

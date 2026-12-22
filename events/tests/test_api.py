@@ -7,6 +7,7 @@ from django.urls import reverse
 
 from events.models import Event, EventStatus
 from events.tests.factories import EventFactory, TicketTypeFactory
+from organizations.models import MembershipRole
 from organizations.tests.factories import MembershipFactory, OrganizationFactory
 
 
@@ -197,7 +198,9 @@ def test_publish_requires_login(client):
 def test_publish_ready_draft_returns_the_published_event(client):
     event = EventFactory()
     TicketTypeFactory(event=event)
-    user = MembershipFactory(organization=event.organization).user
+    user = MembershipFactory(
+        organization=event.organization, role=MembershipRole.ADMIN
+    ).user
     client.force_login(user)
 
     response = client.post(publish_url(event.organization.public_id, event.public_id))
@@ -211,7 +214,9 @@ def test_publish_ready_draft_returns_the_published_event(client):
 @pytest.mark.django_db
 def test_publish_without_ticket_types_returns_409_with_reason(client):
     event = EventFactory()
-    user = MembershipFactory(organization=event.organization).user
+    user = MembershipFactory(
+        organization=event.organization, role=MembershipRole.ADMIN
+    ).user
     client.force_login(user)
 
     response = client.post(publish_url(event.organization.public_id, event.public_id))
@@ -223,7 +228,9 @@ def test_publish_without_ticket_types_returns_409_with_reason(client):
 @pytest.mark.django_db
 def test_publish_unknown_event_returns_404(client):
     organization = OrganizationFactory()
-    client.force_login(MembershipFactory(organization=organization).user)
+    client.force_login(
+        MembershipFactory(organization=organization, role=MembershipRole.ADMIN).user
+    )
     response = client.post(publish_url(organization.public_id, uuid.uuid4()))
 
     assert response.status_code == 404
@@ -232,7 +239,9 @@ def test_publish_unknown_event_returns_404(client):
 @pytest.mark.django_db
 def test_cancel_published_event(client):
     event = EventFactory(status=EventStatus.PUBLISHED)
-    user = MembershipFactory(organization=event.organization).user
+    user = MembershipFactory(
+        organization=event.organization, role=MembershipRole.ADMIN
+    ).user
     client.force_login(user)
 
     response = client.post(cancel_url(event.organization.public_id, event.public_id))
@@ -281,7 +290,11 @@ def test_publish_event_from_another_organization_returns_404(client):
     event = EventFactory()
     TicketTypeFactory(event=event)
     other_organization = OrganizationFactory()
-    client.force_login(MembershipFactory(organization=other_organization).user)
+    client.force_login(
+        MembershipFactory(
+            organization=other_organization, role=MembershipRole.ADMIN
+        ).user
+    )
 
     response = client.post(publish_url(other_organization.public_id, event.public_id))
 
@@ -366,3 +379,44 @@ def test_non_member_gets_404_on_organizer_endpoints(
     )
 
     assert response.status_code == 404
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ("role", "expected_status"),
+    [
+        (MembershipRole.OWNER, 200),
+        (MembershipRole.ADMIN, 200),
+        (MembershipRole.STAFF, 403),
+    ],
+)
+def test_publish_requires_owner_or_admin(client, role, expected_status):
+    event = EventFactory()
+    TicketTypeFactory(event=event)
+    client.force_login(
+        MembershipFactory(organization=event.organization, role=role).user
+    )
+
+    response = client.post(publish_url(event.organization.public_id, event.public_id))
+
+    assert response.status_code == expected_status
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ("role", "expected_status"),
+    [
+        (MembershipRole.OWNER, 200),
+        (MembershipRole.ADMIN, 200),
+        (MembershipRole.STAFF, 403),
+    ],
+)
+def test_cancel_requires_owner_or_admin(client, role, expected_status):
+    event = EventFactory(status=EventStatus.PUBLISHED)
+    client.force_login(
+        MembershipFactory(organization=event.organization, role=role).user
+    )
+
+    response = client.post(cancel_url(event.organization.public_id, event.public_id))
+
+    assert response.status_code == expected_status
