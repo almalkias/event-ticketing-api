@@ -9,4 +9,5 @@ staticfiles/
 media/
 .DS_Store
 LEARNING.md
+CONCEPTS.md
 playground/

@@ -43,6 +43,7 @@ INSTALLED_APPS = [
     "accounts",
     "organizations",
     "events",
+    "reservations",
 ]
 
 INSTALLED_APPS += env.list("EXTRA_APPS", default=[])
