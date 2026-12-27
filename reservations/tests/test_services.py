@@ -4,7 +4,8 @@ import pytest
 from django.utils import timezone
 
 from accounts.tests.factories import UserFactory
-from events.tests.factories import TicketTypeFactory
+from events.models import EventStatus
+from events.tests.factories import EventFactory, TicketTypeFactory
 from reservations.models import Reservation, ReservationStatus
 from reservations.services import ReservationError, reserve_tickets, tickets_left
 from reservations.tests.factories import ReservationFactory
@@ -34,7 +35,8 @@ def test_expired_and_cancelled_reservations_free_their_tickets():
 
 
 def test_can_reserve_the_last_tickets():
-    ticket_type = TicketTypeFactory(quantity=2)
+    event = EventFactory(status=EventStatus.PUBLISHED)
+    ticket_type = TicketTypeFactory(event=event, quantity=2)
 
     reservation = reserve_tickets(
         user=UserFactory(), ticket_type=ticket_type, quantity=2
@@ -45,9 +47,27 @@ def test_can_reserve_the_last_tickets():
 
 
 def test_cannot_reserve_more_than_tickets_left():
-    ticket_type = TicketTypeFactory(quantity=2)
+    ticket_type = TicketTypeFactory(event__status=EventStatus.PUBLISHED, quantity=2)
 
-    with pytest.raises(ReservationError):
+    with pytest.raises(ReservationError, match="Not enough tickets left"):
         reserve_tickets(user=UserFactory(), ticket_type=ticket_type, quantity=3)
 
     assert Reservation.objects.count() == 0
+
+
+@pytest.mark.parametrize("status", [EventStatus.DRAFT, EventStatus.CANCELLED])
+def test_cannot_reserve_when_event_is_not_published(status):
+    ticket_type = TicketTypeFactory(event__status=status)
+
+    with pytest.raises(ReservationError, match="not open for reservations"):
+        reserve_tickets(user=UserFactory(), ticket_type=ticket_type, quantity=1)
+
+
+def test_cannot_reserve_after_event_has_started():
+    ticket_type = TicketTypeFactory(
+        event__status=EventStatus.PUBLISHED,
+        event__starts_at=timezone.now() - datetime.timedelta(minutes=1),
+    )
+
+    with pytest.raises(ReservationError, match="already started"):
+        reserve_tickets(user=UserFactory(), ticket_type=ticket_type, quantity=1)

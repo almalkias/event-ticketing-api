@@ -4,6 +4,7 @@ import pytest
 from django.db import connection
 
 from accounts.tests.factories import UserFactory
+from events.models import EventStatus
 from events.tests.factories import TicketTypeFactory
 from reservations.models import Reservation
 from reservations.services import ReservationError, reserve_tickets
@@ -11,7 +12,7 @@ from reservations.services import ReservationError, reserve_tickets
 
 @pytest.mark.django_db(transaction=True)
 def test_two_buyers_cannot_reserve_the_same_last_ticket():
-    ticket_type = TicketTypeFactory(quantity=1)
+    ticket_type = TicketTypeFactory(event__status=EventStatus.PUBLISHED, quantity=1)
     buyers = [UserFactory(), UserFactory()]
     start_together = threading.Barrier(2)
 

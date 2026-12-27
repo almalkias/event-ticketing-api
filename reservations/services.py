@@ -3,7 +3,7 @@ from django.db.models import Q, Sum
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
-from events.models import TicketType
+from events.models import EventStatus, TicketType
 from reservations.models import Reservation, ReservationStatus
 
 
@@ -22,6 +22,12 @@ def tickets_left(ticket_type):
 @transaction.atomic
 def reserve_tickets(*, user, ticket_type, quantity):
     ticket_type = TicketType.objects.select_for_update().get(pk=ticket_type.pk)
+
+    event = ticket_type.event
+    if event.status != EventStatus.PUBLISHED:
+        raise ReservationError(_("This event is not open for reservations."))
+    if event.starts_at <= timezone.now():
+        raise ReservationError(_("This event has already started."))
     if quantity > tickets_left(ticket_type):
         raise ReservationError(_("Not enough tickets left."))
 
