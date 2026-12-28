@@ -6,6 +6,8 @@ from django.utils.translation import gettext_lazy as _
 from events.models import EventStatus, TicketType
 from reservations.models import Reservation, ReservationStatus, default_expires_at
 
+MAX_TICKETS_PER_USER = 5
+
 
 class ReservationError(Exception):
     pass
@@ -31,7 +33,14 @@ def reserve_tickets(*, user, ticket_type, quantity):
     if event.starts_at <= timezone.now():
         raise ReservationError(_("This event has already started."))
 
-    # 3. Replace the old hold, if there is one
+    # 3. Is the user within the limit?
+    bought = ticket_type.reservations.filter(
+        user=user, status=ReservationStatus.CONFIRMED
+    ).aggregate(total=Sum("quantity", default=0))["total"]
+    if bought + quantity > MAX_TICKETS_PER_USER:
+        raise ReservationError(_("You have reached the ticket limit."))
+
+    # 4. Replace the old hold, if there is one
     expires_at = default_expires_at()
     old_hold = ticket_type.reservations.filter(
         user=user, status=ReservationStatus.PENDING, expires_at__gt=timezone.now()
@@ -41,11 +50,11 @@ def reserve_tickets(*, user, ticket_type, quantity):
         old_hold.save(update_fields=["status", "updated_at"])
         expires_at = old_hold.expires_at
 
-    # 4. Are there enough tickets?
+    # 5. Are there enough tickets?
     if quantity > tickets_left(ticket_type):
         raise ReservationError(_("Not enough tickets left."))
 
-    # 5. Create the reservation
+    # 6. Create the reservation
     return Reservation.objects.create(
         user=user,
         ticket_type=ticket_type,

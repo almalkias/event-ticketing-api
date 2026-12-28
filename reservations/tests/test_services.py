@@ -102,3 +102,36 @@ def test_failed_change_keeps_old_hold():
     # Assert: the old hold is still there
     old.refresh_from_db()
     assert old.status == ReservationStatus.PENDING
+
+
+def test_cannot_reserve_more_than_the_limit():
+    ticket_type = TicketTypeFactory(event__status=EventStatus.PUBLISHED)
+
+    with pytest.raises(ReservationError, match="ticket limit"):
+        reserve_tickets(user=UserFactory(), ticket_type=ticket_type, quantity=6)
+
+
+def test_bought_tickets_count_toward_the_limit():
+    user = UserFactory()
+    ticket_type = TicketTypeFactory(event__status=EventStatus.PUBLISHED)
+    ReservationFactory(
+        user=user,
+        ticket_type=ticket_type,
+        quantity=3,
+        status=ReservationStatus.CONFIRMED,
+    )
+
+    with pytest.raises(ReservationError, match="ticket limit"):
+        reserve_tickets(user=user, ticket_type=ticket_type, quantity=3)
+
+    assert reserve_tickets(user=user, ticket_type=ticket_type, quantity=2)
+
+
+def test_old_hold_does_not_count_toward_the_limit():
+    user = UserFactory()
+    ticket_type = TicketTypeFactory(event__status=EventStatus.PUBLISHED)
+    reserve_tickets(user=user, ticket_type=ticket_type, quantity=2)
+
+    reservation = reserve_tickets(user=user, ticket_type=ticket_type, quantity=5)
+
+    assert reservation.quantity == 5
