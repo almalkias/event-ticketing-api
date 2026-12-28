@@ -4,7 +4,7 @@ from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
 from events.models import EventStatus, TicketType
-from reservations.models import Reservation, ReservationStatus
+from reservations.models import Reservation, ReservationStatus, default_expires_at
 
 
 class ReservationError(Exception):
@@ -21,19 +21,35 @@ def tickets_left(ticket_type):
 
 @transaction.atomic
 def reserve_tickets(*, user, ticket_type, quantity):
+    # 1. Lock
     ticket_type = TicketType.objects.select_for_update().get(pk=ticket_type.pk)
 
+    # 2. Is the event open?
     event = ticket_type.event
     if event.status != EventStatus.PUBLISHED:
         raise ReservationError(_("This event is not open for reservations."))
     if event.starts_at <= timezone.now():
         raise ReservationError(_("This event has already started."))
+
+    # 3. Replace the old hold, if there is one
+    expires_at = default_expires_at()
+    old_hold = ticket_type.reservations.filter(
+        user=user, status=ReservationStatus.PENDING, expires_at__gt=timezone.now()
+    ).first()
+    if old_hold:
+        old_hold.status = ReservationStatus.CANCELLED
+        old_hold.save(update_fields=["status", "updated_at"])
+        expires_at = old_hold.expires_at
+
+    # 4. Are there enough tickets?
     if quantity > tickets_left(ticket_type):
         raise ReservationError(_("Not enough tickets left."))
 
+    # 5. Create the reservation
     return Reservation.objects.create(
         user=user,
         ticket_type=ticket_type,
         quantity=quantity,
         unit_price=ticket_type.price,
+        expires_at=expires_at,
     )

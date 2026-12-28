@@ -71,3 +71,34 @@ def test_cannot_reserve_after_event_has_started():
 
     with pytest.raises(ReservationError, match="already started"):
         reserve_tickets(user=UserFactory(), ticket_type=ticket_type, quantity=1)
+
+
+def test_new_reservation_replaces_old_hold_and_keeps_its_time():
+    # Arrange: a user with a hold of 2
+    user = UserFactory()
+    ticket_type = TicketTypeFactory(event__status=EventStatus.PUBLISHED, quantity=10)
+    old = reserve_tickets(user=user, ticket_type=ticket_type, quantity=2)
+
+    # Act: the same user asks for 3
+    new = reserve_tickets(user=user, ticket_type=ticket_type, quantity=3)
+
+    # Assert
+    old.refresh_from_db()
+    assert old.status == ReservationStatus.CANCELLED
+    assert new.expires_at == old.expires_at
+    assert tickets_left(ticket_type) == 7
+
+
+def test_failed_change_keeps_old_hold():
+    # Arrange: only 2 tickets, and the user holds both
+    user = UserFactory()
+    ticket_type = TicketTypeFactory(event__status=EventStatus.PUBLISHED, quantity=2)
+    old = reserve_tickets(user=user, ticket_type=ticket_type, quantity=2)
+
+    # Act: asks for 3, which isn't possible
+    with pytest.raises(ReservationError, match="Not enough tickets left"):
+        reserve_tickets(user=user, ticket_type=ticket_type, quantity=3)
+
+    # Assert: the old hold is still there
+    old.refresh_from_db()
+    assert old.status == ReservationStatus.PENDING
