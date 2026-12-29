@@ -1,0 +1,68 @@
+import pytest
+from django.urls import reverse
+
+from accounts.tests.factories import UserFactory
+from events.models import EventStatus
+from events.tests.factories import TicketTypeFactory
+from reservations.models import Reservation
+
+pytestmark = pytest.mark.django_db
+
+
+def post_reservation(client, ticket_type, quantity=2):
+    return client.post(
+        reverse("reservations:reservation-list"),
+        {"ticket_type": ticket_type.public_id, "quantity": quantity},
+        content_type="application/json",
+    )
+
+
+def test_create_reservation(client):
+    user = UserFactory()
+    client.force_login(user)
+    ticket_type = TicketTypeFactory(event__status=EventStatus.PUBLISHED)
+
+    response = post_reservation(client, ticket_type)
+
+    assert response.status_code == 201
+    reservation = Reservation.objects.get()
+    assert reservation.user == user
+    assert reservation.quantity == 2
+    assert response.json()["id"] == str(reservation.public_id)
+
+
+def test_create_reservation_requires_login(client):
+    ticket_type = TicketTypeFactory(event__status=EventStatus.PUBLISHED)
+
+    response = post_reservation(client, ticket_type)
+
+    assert response.status_code == 401
+
+
+def test_create_reservation_rejects_zero_quantity(client):
+    client.force_login(UserFactory())
+    ticket_type = TicketTypeFactory(event__status=EventStatus.PUBLISHED)
+
+    response = post_reservation(client, ticket_type, quantity=0)
+
+    assert response.status_code == 400
+    assert "quantity" in response.json()
+
+
+def test_cannot_reserve_unpublished_event(client):
+    client.force_login(UserFactory())
+    ticket_type = TicketTypeFactory(event__status=EventStatus.DRAFT)
+
+    response = post_reservation(client, ticket_type)
+
+    assert response.status_code == 404
+
+
+def test_create_reservation_returns_409_when_sold_out(client):
+    client.force_login(UserFactory())
+    ticket_type = TicketTypeFactory(event__status=EventStatus.PUBLISHED, quantity=1)
+
+    response = post_reservation(client, ticket_type)
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "Not enough tickets left."
