@@ -80,3 +80,19 @@ def confirm_reservation(*, reservation):
     reservation.status = ReservationStatus.CONFIRMED
     reservation.save(update_fields=["status", "updated_at"])
     return reservation
+
+
+@transaction.atomic
+def cancel_reservation(*, reservation):
+    # 1. Lock the ticket type, then read the latest reservation
+    TicketType.objects.select_for_update().get(pk=reservation.ticket_type_id)
+    reservation = Reservation.objects.get(pk=reservation.pk)
+
+    # 2. Can it be cancelled?
+    if reservation.status != ReservationStatus.PENDING:
+        raise ReservationError(_("Only pending reservations can be cancelled."))
+
+    # 3. Cancel it
+    reservation.status = ReservationStatus.CANCELLED
+    reservation.save(update_fields=["status", "updated_at"])
+    return reservation

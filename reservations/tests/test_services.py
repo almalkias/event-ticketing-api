@@ -9,6 +9,7 @@ from events.tests.factories import EventFactory, TicketTypeFactory
 from reservations.models import Reservation, ReservationStatus
 from reservations.services import (
     ReservationError,
+    cancel_reservation,
     confirm_reservation,
     reserve_tickets,
     tickets_left,
@@ -171,3 +172,25 @@ def test_only_pending_reservation_can_be_confirmed(status):
 
     with pytest.raises(ReservationError, match="not pending"):
         confirm_reservation(reservation=reservation)
+
+
+def test_cancel_reservation_releases_tickets():
+    ticket_type = TicketTypeFactory(quantity=10)
+    reservation = ReservationFactory(ticket_type=ticket_type, quantity=2)
+    assert tickets_left(ticket_type) == 8
+
+    cancel_reservation(reservation=reservation)
+
+    reservation.refresh_from_db()
+    assert reservation.status == ReservationStatus.CANCELLED
+    assert tickets_left(ticket_type) == 10
+
+
+@pytest.mark.parametrize(
+    "status", [ReservationStatus.CONFIRMED, ReservationStatus.CANCELLED]
+)
+def test_only_pending_reservation_can_be_cancelled(status):
+    reservation = ReservationFactory(status=status)
+
+    with pytest.raises(ReservationError, match="Only pending"):
+        cancel_reservation(reservation=reservation)
