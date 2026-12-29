@@ -62,3 +62,21 @@ def reserve_tickets(*, user, ticket_type, quantity):
         unit_price=ticket_type.price,
         expires_at=expires_at,
     )
+
+
+@transaction.atomic
+def confirm_reservation(*, reservation):
+    # 1. Lock the ticket type, then read the latest reservation
+    TicketType.objects.select_for_update().get(pk=reservation.ticket_type_id)
+    reservation = Reservation.objects.get(pk=reservation.pk)
+
+    # 2. Can it still be confirmed?
+    if reservation.status != ReservationStatus.PENDING:
+        raise ReservationError(_("This reservation is not pending."))
+    if reservation.expires_at <= timezone.now():
+        raise ReservationError(_("This reservation has expired."))
+
+    # 3. Confirm it
+    reservation.status = ReservationStatus.CONFIRMED
+    reservation.save(update_fields=["status", "updated_at"])
+    return reservation

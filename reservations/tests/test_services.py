@@ -7,7 +7,12 @@ from accounts.tests.factories import UserFactory
 from events.models import EventStatus
 from events.tests.factories import EventFactory, TicketTypeFactory
 from reservations.models import Reservation, ReservationStatus
-from reservations.services import ReservationError, reserve_tickets, tickets_left
+from reservations.services import (
+    ReservationError,
+    confirm_reservation,
+    reserve_tickets,
+    tickets_left,
+)
 from reservations.tests.factories import ReservationFactory
 
 pytestmark = pytest.mark.django_db
@@ -135,3 +140,34 @@ def test_old_hold_does_not_count_toward_the_limit():
     reservation = reserve_tickets(user=user, ticket_type=ticket_type, quantity=5)
 
     assert reservation.quantity == 5
+
+
+def test_confirm_reservation():
+    reservation = ReservationFactory()
+
+    confirm_reservation(reservation=reservation)
+
+    reservation.refresh_from_db()
+    assert reservation.status == ReservationStatus.CONFIRMED
+
+
+def test_cannot_confirm_expired_reservation():
+    reservation = ReservationFactory(
+        expires_at=timezone.now() - datetime.timedelta(minutes=1)
+    )
+
+    with pytest.raises(ReservationError, match="expired"):
+        confirm_reservation(reservation=reservation)
+
+    reservation.refresh_from_db()
+    assert reservation.status == ReservationStatus.PENDING
+
+
+@pytest.mark.parametrize(
+    "status", [ReservationStatus.CONFIRMED, ReservationStatus.CANCELLED]
+)
+def test_only_pending_reservation_can_be_confirmed(status):
+    reservation = ReservationFactory(status=status)
+
+    with pytest.raises(ReservationError, match="not pending"):
+        confirm_reservation(reservation=reservation)
