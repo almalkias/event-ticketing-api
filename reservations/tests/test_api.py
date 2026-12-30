@@ -5,6 +5,7 @@ from accounts.tests.factories import UserFactory
 from events.models import EventStatus
 from events.tests.factories import TicketTypeFactory
 from reservations.models import Reservation
+from reservations.tests.factories import ReservationFactory
 
 pytestmark = pytest.mark.django_db
 
@@ -66,3 +67,27 @@ def test_create_reservation_returns_409_when_sold_out(client):
 
     assert response.status_code == 409
     assert response.json()["detail"] == "Not enough tickets left."
+
+
+def test_list_returns_only_my_reservations(client):
+    user = UserFactory()
+    client.force_login(user)
+    mine = ReservationFactory(user=user)
+    ReservationFactory()
+
+    response = client.get(reverse("reservations:reservation-list"))
+
+    assert response.status_code == 200
+    ids = [item["id"] for item in response.json()]
+    assert ids == [str(mine.public_id)]
+
+
+def test_list_does_not_query_per_reservation(client, django_assert_num_queries):
+    user = UserFactory()
+    client.force_login(user)
+    ReservationFactory.create_batch(5, user=user)
+
+    with django_assert_num_queries(3):  # session, user, reservations
+        response = client.get(reverse("reservations:reservation-list"))
+
+    assert len(response.json()) == 5

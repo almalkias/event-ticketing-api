@@ -15,6 +15,12 @@ from reservations.services import ReservationError, reserve_tickets
 class ReservationListCreateView(APIView):
     permission_classes = [IsAuthenticated]
 
+    def get(self, request):
+        reservations = request.user.reservations.select_related(
+            "ticket_type__event"
+        ).order_by("-created_at")
+        return Response(ReservationSerializer(reservations, many=True).data)
+
     def post(self, request):
         serializer = ReservationCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
