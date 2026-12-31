@@ -2,7 +2,7 @@ import factory
 
 from accounts.tests.factories import UserFactory
 from events.tests.factories import TicketTypeFactory
-from reservations.models import Reservation
+from reservations.models import Reservation, ReservationItem
 
 
 class ReservationFactory(factory.django.DjangoModelFactory):
@@ -13,3 +13,13 @@ class ReservationFactory(factory.django.DjangoModelFactory):
     ticket_type = factory.SubFactory(TicketTypeFactory)
     quantity = 1
     unit_price = factory.LazyAttribute(lambda r: r.ticket_type.price)
+
+
+class ReservationItemFactory(factory.django.DjangoModelFactory):
+    class Meta:
+        model = ReservationItem
+
+    reservation = factory.SubFactory(ReservationFactory)
+    ticket_type = factory.SubFactory(TicketTypeFactory)
+    quantity = 1
+    unit_price = factory.LazyAttribute(lambda item: item.ticket_type.price)
