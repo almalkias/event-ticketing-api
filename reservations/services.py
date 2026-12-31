@@ -55,13 +55,20 @@ def reserve_tickets(*, user, ticket_type, quantity):
         raise ReservationError(_("Not enough tickets left."))
 
     # 6. Create the reservation
-    return Reservation.objects.create(
+    reservation = Reservation.objects.create(
         user=user,
+        event=event,
         ticket_type=ticket_type,
         quantity=quantity,
         unit_price=ticket_type.price,
         expires_at=expires_at,
     )
+    reservation.items.create(
+        ticket_type=ticket_type,
+        quantity=quantity,
+        unit_price=ticket_type.price,
+    )
+    return reservation
 
 
 @transaction.atomic

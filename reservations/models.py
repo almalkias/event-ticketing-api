@@ -26,6 +26,12 @@ class Reservation(models.Model):
         on_delete=models.PROTECT,
         related_name="reservations",
     )
+    event = models.ForeignKey(
+        "events.Event",
+        on_delete=models.PROTECT,
+        related_name="reservations",
+        null=True,
+    )
     ticket_type = models.ForeignKey(
         "events.TicketType",
         on_delete=models.PROTECT,

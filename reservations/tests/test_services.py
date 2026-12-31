@@ -194,3 +194,17 @@ def test_only_pending_reservation_can_be_cancelled(status):
 
     with pytest.raises(ReservationError, match="Only pending"):
         cancel_reservation(reservation=reservation)
+
+
+def test_reserve_tickets_saves_event_and_item():
+    ticket_type = TicketTypeFactory(event__status=EventStatus.PUBLISHED)
+
+    reservation = reserve_tickets(
+        user=UserFactory(), ticket_type=ticket_type, quantity=2
+    )
+
+    assert reservation.event == ticket_type.event
+    item = reservation.items.get()
+    assert item.ticket_type == ticket_type
+    assert item.quantity == 2
+    assert item.unit_price == ticket_type.price
