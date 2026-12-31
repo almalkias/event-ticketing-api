@@ -4,7 +4,7 @@ from django.urls import reverse
 from accounts.tests.factories import UserFactory
 from events.models import EventStatus
 from events.tests.factories import TicketTypeFactory
-from reservations.models import Reservation
+from reservations.models import Reservation, ReservationStatus
 from reservations.tests.factories import ReservationFactory
 
 pytestmark = pytest.mark.django_db
@@ -91,3 +91,61 @@ def test_list_does_not_query_per_reservation(client, django_assert_num_queries):
         response = client.get(reverse("reservations:reservation-list"))
 
     assert len(response.json()) == 5
+
+
+@pytest.mark.parametrize(
+    ("action", "expected_status"),
+    [
+        ("confirm", ReservationStatus.CONFIRMED),
+        ("cancel", ReservationStatus.CANCELLED),
+    ],
+)
+def test_reservation_action(client, action, expected_status):
+    reservation = ReservationFactory()
+    client.force_login(reservation.user)
+
+    response = client.post(
+        reverse(f"reservations:reservation-{action}", args=[reservation.public_id])
+    )
+
+    assert response.status_code == 200
+    assert response.json()["status"] == expected_status
+    reservation.refresh_from_db()
+    assert reservation.status == expected_status
+
+
+@pytest.mark.parametrize("action", ["confirm", "cancel"])
+def test_action_on_another_users_reservation_returns_404(client, action):
+    reservation = ReservationFactory()
+    client.force_login(UserFactory())
+
+    response = client.post(
+        reverse(f"reservations:reservation-{action}", args=[reservation.public_id])
+    )
+
+    assert response.status_code == 404
+    reservation.refresh_from_db()
+    assert reservation.status == ReservationStatus.PENDING
+
+
+@pytest.mark.parametrize("action", ["confirm", "cancel"])
+def test_action_on_confirmed_reservation_returns_409(client, action):
+    reservation = ReservationFactory(status=ReservationStatus.CONFIRMED)
+    client.force_login(reservation.user)
+
+    response = client.post(
+        reverse(f"reservations:reservation-{action}", args=[reservation.public_id])
+    )
+
+    assert response.status_code == 409
+
+
+@pytest.mark.parametrize("action", ["confirm", "cancel"])
+def test_action_requires_login(client, action):
+    reservation = ReservationFactory()
+
+    response = client.post(
+        reverse(f"reservations:reservation-{action}", args=[reservation.public_id])
+    )
+
+    assert response.status_code == 401

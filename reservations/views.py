@@ -9,7 +9,12 @@ from reservations.serializers import (
     ReservationCreateSerializer,
     ReservationSerializer,
 )
-from reservations.services import ReservationError, reserve_tickets
+from reservations.services import (
+    ReservationError,
+    cancel_reservation,
+    confirm_reservation,
+    reserve_tickets,
+)
 
 
 class ReservationListCreateView(APIView):
@@ -40,3 +45,31 @@ class ReservationListCreateView(APIView):
         return Response(
             ReservationSerializer(reservation).data, status=status.HTTP_201_CREATED
         )
+
+
+class ReservationConfirmView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, reservation_id):
+        reservation = get_object_or_404(
+            request.user.reservations, public_id=reservation_id
+        )
+        try:
+            reservation = confirm_reservation(reservation=reservation)
+        except ReservationError as error:
+            return Response({"detail": str(error)}, status=status.HTTP_409_CONFLICT)
+        return Response(ReservationSerializer(reservation).data)
+
+
+class ReservationCancelView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, reservation_id):
+        reservation = get_object_or_404(
+            request.user.reservations, public_id=reservation_id
+        )
+        try:
+            reservation = cancel_reservation(reservation=reservation)
+        except ReservationError as error:
+            return Response({"detail": str(error)}, status=status.HTTP_409_CONFLICT)
+        return Response(ReservationSerializer(reservation).data)
