@@ -11,6 +11,7 @@ class ReservationFactory(factory.django.DjangoModelFactory):
 
     user = factory.SubFactory(UserFactory)
     ticket_type = factory.SubFactory(TicketTypeFactory)
+    event = factory.SelfAttribute("ticket_type.event")
     quantity = 1
     unit_price = factory.LazyAttribute(lambda r: r.ticket_type.price)
 
