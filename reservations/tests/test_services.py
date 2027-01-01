@@ -242,3 +242,21 @@ def test_user_has_one_hold_per_event():
 
     old.refresh_from_db()
     assert old.status == ReservationStatus.CANCELLED
+
+
+def test_cannot_confirm_reservation_cancelled_in_another_tab():
+    reservation = ReservationFactory()
+    old_copy = Reservation.objects.get(pk=reservation.pk)
+    cancel_reservation(reservation=reservation)
+
+    with pytest.raises(ReservationError, match="not pending"):
+        confirm_reservation(reservation=old_copy)
+
+
+def test_cannot_cancel_reservation_confirmed_in_another_tab():
+    reservation = ReservationFactory()
+    old_copy = Reservation.objects.get(pk=reservation.pk)
+    confirm_reservation(reservation=reservation)
+
+    with pytest.raises(ReservationError, match="Only pending"):
+        cancel_reservation(reservation=old_copy)

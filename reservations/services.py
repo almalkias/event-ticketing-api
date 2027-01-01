@@ -85,6 +85,7 @@ def reserve_tickets(*, user, ticket_type, quantity):
 def confirm_reservation(*, reservation):
     # 1. Lock the event, then read the latest reservation
     Event.objects.select_for_update().get(pk=reservation.event_id)
+    reservation = Reservation.objects.get(pk=reservation.pk)
 
     # 2. Can it still be confirmed?
     if reservation.status != ReservationStatus.PENDING:
@@ -102,6 +103,7 @@ def confirm_reservation(*, reservation):
 def cancel_reservation(*, reservation):
     # 1. Lock the event, then read the latest reservation
     Event.objects.select_for_update().get(pk=reservation.event_id)
+    reservation = Reservation.objects.get(pk=reservation.pk)
 
     # 2. Can it be cancelled?
     if reservation.status != ReservationStatus.PENDING:
