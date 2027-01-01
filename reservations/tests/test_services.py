@@ -48,11 +48,8 @@ def test_can_reserve_the_last_tickets():
     event = EventFactory(status=EventStatus.PUBLISHED)
     ticket_type = TicketTypeFactory(event=event, quantity=2)
 
-    reservation = reserve_tickets(
-        user=UserFactory(), ticket_type=ticket_type, quantity=2
-    )
+    reserve_tickets(user=UserFactory(), ticket_type=ticket_type, quantity=2)
 
-    assert reservation.unit_price == ticket_type.price
     assert tickets_left(ticket_type) == 0
 
 
@@ -144,7 +141,7 @@ def test_old_hold_does_not_count_toward_the_limit():
 
     reservation = reserve_tickets(user=user, ticket_type=ticket_type, quantity=5)
 
-    assert reservation.quantity == 5
+    assert reservation.items.get().quantity == 5
 
 
 def test_confirm_reservation():

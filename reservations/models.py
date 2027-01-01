@@ -31,13 +31,6 @@ class Reservation(models.Model):
         on_delete=models.PROTECT,
         related_name="reservations",
     )
-    ticket_type = models.ForeignKey(
-        "events.TicketType",
-        on_delete=models.PROTECT,
-        related_name="reservations",
-    )
-    quantity = models.PositiveIntegerField()
-    unit_price = models.DecimalField(max_digits=10, decimal_places=2)
     status = models.CharField(
         max_length=20,
         choices=ReservationStatus.choices,
@@ -50,16 +43,6 @@ class Reservation(models.Model):
     class Meta:
         constraints = [
             models.CheckConstraint(
-                condition=models.Q(quantity__gte=1),
-                name="reservation_quantity_at_least_one",
-                violation_error_message=_("Quantity must be at least 1."),
-            ),
-            models.CheckConstraint(
-                condition=models.Q(unit_price__gte=0),
-                name="reservation_unit_price_not_negative",
-                violation_error_message=_("Price cannot be negative."),
-            ),
-            models.CheckConstraint(
                 condition=models.Q(status__in=ReservationStatus.values),
                 name="reservation_status_valid",
                 violation_error_message=_("Invalid reservation status."),
@@ -67,7 +50,7 @@ class Reservation(models.Model):
         ]
 
     def __str__(self):
-        return f"{self.quantity} × {self.ticket_type} ({self.status})"
+        return f"{self.event} ({self.status})"
 
 
 class ReservationItem(models.Model):

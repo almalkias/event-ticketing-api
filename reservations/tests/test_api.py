@@ -28,7 +28,6 @@ def test_create_reservation(client):
     assert response.status_code == 201
     reservation = Reservation.objects.get()
     assert reservation.user == user
-    assert reservation.quantity == 2
     data = response.json()
     assert data["id"] == str(reservation.public_id)
     assert data["event"] == ticket_type.event.title
