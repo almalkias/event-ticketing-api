@@ -1,6 +1,6 @@
 from rest_framework import serializers
 
-from reservations.models import Reservation
+from reservations.models import Reservation, ReservationItem
 
 
 class ReservationCreateSerializer(serializers.Serializer):
@@ -8,20 +8,21 @@ class ReservationCreateSerializer(serializers.Serializer):
     quantity = serializers.IntegerField(min_value=1)
 
 
-class ReservationSerializer(serializers.ModelSerializer):
-    id = serializers.UUIDField(source="public_id", read_only=True)
-    event = serializers.CharField(source="ticket_type.event.title", read_only=True)
+class ReservationItemSerializer(serializers.ModelSerializer):
     ticket_type = serializers.CharField(source="ticket_type.name", read_only=True)
 
     class Meta:
+        model = ReservationItem
+        fields = ["ticket_type", "quantity", "unit_price"]
+        read_only_fields = fields
+
+
+class ReservationSerializer(serializers.ModelSerializer):
+    id = serializers.UUIDField(source="public_id", read_only=True)
+    event = serializers.CharField(source="event.title", read_only=True)
+    items = ReservationItemSerializer(many=True, read_only=True)
+
+    class Meta:
         model = Reservation
-        fields = [
-            "id",
-            "event",
-            "ticket_type",
-            "quantity",
-            "unit_price",
-            "status",
-            "expires_at",
-        ]
+        fields = ["id", "event", "items", "status", "expires_at"]
         read_only_fields = fields

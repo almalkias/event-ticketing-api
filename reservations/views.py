@@ -21,9 +21,11 @@ class ReservationListCreateView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        reservations = request.user.reservations.select_related(
-            "ticket_type__event"
-        ).order_by("-created_at")
+        reservations = (
+            request.user.reservations.select_related("event")
+            .prefetch_related("items__ticket_type")
+            .order_by("-created_at")
+        )
         return Response(ReservationSerializer(reservations, many=True).data)
 
     def post(self, request):
