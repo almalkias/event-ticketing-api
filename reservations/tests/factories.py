@@ -20,7 +20,9 @@ class ReservationItemFactory(factory.django.DjangoModelFactory):
     class Meta:
         model = ReservationItem
 
-    reservation = factory.SubFactory(ReservationFactory)
+    reservation = factory.SubFactory(
+        ReservationFactory, ticket_type=factory.SelfAttribute("..ticket_type")
+    )
     ticket_type = factory.SubFactory(TicketTypeFactory)
     quantity = 1
     unit_price = factory.LazyAttribute(lambda item: item.ticket_type.price)

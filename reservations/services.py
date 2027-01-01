@@ -14,9 +14,12 @@ class ReservationError(Exception):
 
 
 def tickets_left(ticket_type):
-    taken = ticket_type.reservations.filter(
-        Q(status=ReservationStatus.CONFIRMED)
-        | Q(status=ReservationStatus.PENDING, expires_at__gt=timezone.now())
+    taken = ticket_type.reservation_items.filter(
+        Q(reservation__status=ReservationStatus.CONFIRMED)
+        | Q(
+            reservation__status=ReservationStatus.PENDING,
+            reservation__expires_at__gt=timezone.now(),
+        )
     ).aggregate(total=Sum("quantity", default=0))["total"]
     return ticket_type.quantity - taken
 

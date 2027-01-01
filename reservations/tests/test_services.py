@@ -14,16 +14,18 @@ from reservations.services import (
     reserve_tickets,
     tickets_left,
 )
-from reservations.tests.factories import ReservationFactory
+from reservations.tests.factories import ReservationFactory, ReservationItemFactory
 
 pytestmark = pytest.mark.django_db
 
 
 def test_active_reservations_reduce_tickets_left():
     ticket_type = TicketTypeFactory(quantity=10)
-    ReservationFactory(ticket_type=ticket_type, quantity=2)
-    ReservationFactory(
-        ticket_type=ticket_type, quantity=3, status=ReservationStatus.CONFIRMED
+    ReservationItemFactory(ticket_type=ticket_type, quantity=2)
+    ReservationItemFactory(
+        ticket_type=ticket_type,
+        quantity=3,
+        reservation__status=ReservationStatus.CONFIRMED,
     )
 
     assert tickets_left(ticket_type) == 5
@@ -31,11 +33,13 @@ def test_active_reservations_reduce_tickets_left():
 
 def test_expired_and_cancelled_reservations_free_their_tickets():
     ticket_type = TicketTypeFactory(quantity=10)
-    ReservationFactory(
+    ReservationItemFactory(
         ticket_type=ticket_type,
-        expires_at=timezone.now() - datetime.timedelta(seconds=1),
+        reservation__expires_at=timezone.now() - datetime.timedelta(seconds=1),
     )
-    ReservationFactory(ticket_type=ticket_type, status=ReservationStatus.CANCELLED)
+    ReservationItemFactory(
+        ticket_type=ticket_type, reservation__status=ReservationStatus.CANCELLED
+    )
 
     assert tickets_left(ticket_type) == 10
 
@@ -176,7 +180,8 @@ def test_only_pending_reservation_can_be_confirmed(status):
 
 def test_cancel_reservation_releases_tickets():
     ticket_type = TicketTypeFactory(quantity=10)
-    reservation = ReservationFactory(ticket_type=ticket_type, quantity=2)
+    item = ReservationItemFactory(ticket_type=ticket_type, quantity=2)
+    reservation = item.reservation
     assert tickets_left(ticket_type) == 8
 
     cancel_reservation(reservation=reservation)
