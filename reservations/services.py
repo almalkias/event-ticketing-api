@@ -3,8 +3,13 @@ from django.db.models import Q, Sum
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
-from events.models import EventStatus, TicketType
-from reservations.models import Reservation, ReservationStatus, default_expires_at
+from events.models import Event, EventStatus
+from reservations.models import (
+    Reservation,
+    ReservationItem,
+    ReservationStatus,
+    default_expires_at,
+)
 
 MAX_TICKETS_PER_USER = 5
 
@@ -26,26 +31,28 @@ def tickets_left(ticket_type):
 
 @transaction.atomic
 def reserve_tickets(*, user, ticket_type, quantity):
-    # 1. Lock
-    ticket_type = TicketType.objects.select_for_update().get(pk=ticket_type.pk)
+    # 1. Lock the event, then read the latest ticket type
+    event = Event.objects.select_for_update().get(pk=ticket_type.event_id)
+    ticket_type = event.ticket_types.get(pk=ticket_type.pk)
 
     # 2. Is the event open?
-    event = ticket_type.event
     if event.status != EventStatus.PUBLISHED:
         raise ReservationError(_("This event is not open for reservations."))
     if event.starts_at <= timezone.now():
         raise ReservationError(_("This event has already started."))
 
     # 3. Is the user within the limit?
-    bought = ticket_type.reservations.filter(
-        user=user, status=ReservationStatus.CONFIRMED
+    bought = ReservationItem.objects.filter(
+        reservation__user=user,
+        reservation__event=event,
+        reservation__status=ReservationStatus.CONFIRMED,
     ).aggregate(total=Sum("quantity", default=0))["total"]
     if bought + quantity > MAX_TICKETS_PER_USER:
         raise ReservationError(_("You have reached the ticket limit."))
 
     # 4. Replace the old hold, if there is one
     expires_at = default_expires_at()
-    old_hold = ticket_type.reservations.filter(
+    old_hold = event.reservations.filter(
         user=user, status=ReservationStatus.PENDING, expires_at__gt=timezone.now()
     ).first()
     if old_hold:
@@ -76,9 +83,8 @@ def reserve_tickets(*, user, ticket_type, quantity):
 
 @transaction.atomic
 def confirm_reservation(*, reservation):
-    # 1. Lock the ticket type, then read the latest reservation
-    TicketType.objects.select_for_update().get(pk=reservation.ticket_type_id)
-    reservation = Reservation.objects.get(pk=reservation.pk)
+    # 1. Lock the event, then read the latest reservation
+    Event.objects.select_for_update().get(pk=reservation.event_id)
 
     # 2. Can it still be confirmed?
     if reservation.status != ReservationStatus.PENDING:
@@ -94,9 +100,8 @@ def confirm_reservation(*, reservation):
 
 @transaction.atomic
 def cancel_reservation(*, reservation):
-    # 1. Lock the ticket type, then read the latest reservation
-    TicketType.objects.select_for_update().get(pk=reservation.ticket_type_id)
-    reservation = Reservation.objects.get(pk=reservation.pk)
+    # 1. Lock the event, then read the latest reservation
+    Event.objects.select_for_update().get(pk=reservation.event_id)
 
     # 2. Can it be cancelled?
     if reservation.status != ReservationStatus.PENDING:
