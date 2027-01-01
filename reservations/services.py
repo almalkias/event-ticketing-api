@@ -30,10 +30,10 @@ def tickets_left(ticket_type):
 
 
 @transaction.atomic
-def reserve_tickets(*, user, ticket_type, quantity):
-    # 1. Lock the event, then read the latest ticket type
-    event = Event.objects.select_for_update().get(pk=ticket_type.event_id)
-    ticket_type = event.ticket_types.get(pk=ticket_type.pk)
+def reserve_tickets(*, user, event, items):
+    """Reserve `items`, a list of (ticket_type, quantity), for one event."""
+    # 1. Lock the event
+    event = Event.objects.select_for_update().get(pk=event.pk)
 
     # 2. Is the event open?
     if event.status != EventStatus.PUBLISHED:
@@ -47,7 +47,8 @@ def reserve_tickets(*, user, ticket_type, quantity):
         reservation__event=event,
         reservation__status=ReservationStatus.CONFIRMED,
     ).aggregate(total=Sum("quantity", default=0))["total"]
-    if bought + quantity > MAX_TICKETS_PER_USER:
+    requested = sum(quantity for _ticket_type, quantity in items)
+    if bought + requested > MAX_TICKETS_PER_USER:
         raise ReservationError(_("You have reached the ticket limit."))
 
     # 4. Replace the old hold, if there is one
@@ -60,21 +61,25 @@ def reserve_tickets(*, user, ticket_type, quantity):
         old_hold.save(update_fields=["status", "updated_at"])
         expires_at = old_hold.expires_at
 
-    # 5. Are there enough tickets?
-    if quantity > tickets_left(ticket_type):
-        raise ReservationError(_("Not enough tickets left."))
-
-    # 6. Create the reservation
+    # 5. Create the reservation
     reservation = Reservation.objects.create(
         user=user,
         event=event,
         expires_at=expires_at,
     )
-    reservation.items.create(
-        ticket_type=ticket_type,
-        quantity=quantity,
-        unit_price=ticket_type.price,
-    )
+
+    # 6. Add each ticket type, if there are enough tickets
+    for ticket_type, quantity in items:
+        ticket_type = event.ticket_types.get(pk=ticket_type.pk)
+        if quantity > tickets_left(ticket_type):
+            raise ReservationError(
+                _("Not enough tickets left for %(name)s.") % {"name": ticket_type.name}
+            )
+        reservation.items.create(
+            ticket_type=ticket_type,
+            quantity=quantity,
+            unit_price=ticket_type.price,
+        )
     return reservation
 
 

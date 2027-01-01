@@ -20,7 +20,9 @@ def test_two_buyers_cannot_reserve_the_same_last_ticket():
         try:
             connection.ensure_connection()
             start_together.wait(timeout=5)
-            reserve_tickets(user=user, ticket_type=ticket_type, quantity=1)
+            reserve_tickets(
+                user=user, event=ticket_type.event, items=[(ticket_type, 1)]
+            )
         except ReservationError:
             pass
         finally:

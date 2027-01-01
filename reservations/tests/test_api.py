@@ -3,19 +3,29 @@ from django.urls import reverse
 
 from accounts.tests.factories import UserFactory
 from events.models import EventStatus
-from events.tests.factories import TicketTypeFactory
+from events.tests.factories import EventFactory, TicketTypeFactory
 from reservations.models import Reservation, ReservationStatus
 from reservations.tests.factories import ReservationFactory, ReservationItemFactory
 
 pytestmark = pytest.mark.django_db
 
 
-def post_reservation(client, ticket_type, quantity=2):
+def post_items(client, event, items):
     return client.post(
         reverse("reservations:reservation-list"),
-        {"ticket_type": ticket_type.public_id, "quantity": quantity},
+        {
+            "event": event.public_id,
+            "items": [
+                {"ticket_type": ticket_type.public_id, "quantity": quantity}
+                for ticket_type, quantity in items
+            ],
+        },
         content_type="application/json",
     )
+
+
+def post_reservation(client, ticket_type, quantity=2):
+    return post_items(client, ticket_type.event, [(ticket_type, quantity)])
 
 
 def test_create_reservation(client):
@@ -51,7 +61,7 @@ def test_create_reservation_rejects_zero_quantity(client):
     response = post_reservation(client, ticket_type, quantity=0)
 
     assert response.status_code == 400
-    assert "quantity" in response.json()
+    assert "quantity" in response.json()["items"]["0"]
 
 
 def test_cannot_reserve_unpublished_event(client):
@@ -70,7 +80,9 @@ def test_create_reservation_returns_409_when_sold_out(client):
     response = post_reservation(client, ticket_type)
 
     assert response.status_code == 409
-    assert response.json()["detail"] == "Not enough tickets left."
+    assert (
+        response.json()["detail"] == f"Not enough tickets left for {ticket_type.name}."
+    )
 
 
 def test_list_returns_only_my_reservations(client):
@@ -154,3 +166,50 @@ def test_action_requires_login(client, action):
     )
 
     assert response.status_code == 401
+
+
+def test_reserve_several_ticket_types(client):
+    client.force_login(UserFactory())
+    event = EventFactory(status=EventStatus.PUBLISHED)
+    vip = TicketTypeFactory(event=event)
+    regular = TicketTypeFactory(event=event)
+
+    response = post_items(client, event, [(vip, 2), (regular, 3)])
+
+    assert response.status_code == 201
+    quantities = {
+        item["ticket_type"]: item["quantity"] for item in response.json()["items"]
+    }
+    assert quantities == {vip.name: 2, regular.name: 3}
+
+
+def test_ticket_type_cannot_be_repeated(client):
+    client.force_login(UserFactory())
+    ticket_type = TicketTypeFactory(event__status=EventStatus.PUBLISHED)
+
+    response = post_items(
+        client, ticket_type.event, [(ticket_type, 1), (ticket_type, 2)]
+    )
+
+    assert response.status_code == 400
+    assert "items" in response.json()
+
+
+def test_items_cannot_be_empty(client):
+    client.force_login(UserFactory())
+    event = EventFactory(status=EventStatus.PUBLISHED)
+
+    response = post_items(client, event, [])
+
+    assert response.status_code == 400
+    assert "items" in response.json()
+
+
+def test_cannot_reserve_ticket_type_of_another_event(client):
+    client.force_login(UserFactory())
+    event = EventFactory(status=EventStatus.PUBLISHED)
+    other_ticket_type = TicketTypeFactory(event__status=EventStatus.PUBLISHED)
+
+    response = post_items(client, event, [(other_ticket_type, 1)])
+
+    assert response.status_code == 404

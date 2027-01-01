@@ -4,7 +4,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from events.models import EventStatus, TicketType
+from events.models import Event, EventStatus
 from reservations.serializers import (
     ReservationCreateSerializer,
     ReservationSerializer,
@@ -31,17 +31,20 @@ class ReservationListCreateView(APIView):
     def post(self, request):
         serializer = ReservationCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        ticket_type = get_object_or_404(
-            TicketType,
-            public_id=serializer.validated_data["ticket_type"],
-            event__status=EventStatus.PUBLISHED,
+        event = get_object_or_404(
+            Event,
+            public_id=serializer.validated_data["event"],
+            status=EventStatus.PUBLISHED,
         )
-        try:
-            reservation = reserve_tickets(
-                user=request.user,
-                ticket_type=ticket_type,
-                quantity=serializer.validated_data["quantity"],
+        items = [
+            (
+                get_object_or_404(event.ticket_types, public_id=item["ticket_type"]),
+                item["quantity"],
             )
+            for item in serializer.validated_data["items"]
+        ]
+        try:
+            reservation = reserve_tickets(user=request.user, event=event, items=items)
         except ReservationError as error:
             return Response({"detail": str(error)}, status=status.HTTP_409_CONFLICT)
         return Response(

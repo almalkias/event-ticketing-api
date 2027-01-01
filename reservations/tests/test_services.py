@@ -19,6 +19,12 @@ from reservations.tests.factories import ReservationFactory, ReservationItemFact
 pytestmark = pytest.mark.django_db
 
 
+def reserve(user, ticket_type, quantity):
+    return reserve_tickets(
+        user=user, event=ticket_type.event, items=[(ticket_type, quantity)]
+    )
+
+
 def test_active_reservations_reduce_tickets_left():
     ticket_type = TicketTypeFactory(quantity=10)
     ReservationItemFactory(ticket_type=ticket_type, quantity=2)
@@ -48,7 +54,7 @@ def test_can_reserve_the_last_tickets():
     event = EventFactory(status=EventStatus.PUBLISHED)
     ticket_type = TicketTypeFactory(event=event, quantity=2)
 
-    reserve_tickets(user=UserFactory(), ticket_type=ticket_type, quantity=2)
+    reserve(UserFactory(), ticket_type, 2)
 
     assert tickets_left(ticket_type) == 0
 
@@ -57,7 +63,7 @@ def test_cannot_reserve_more_than_tickets_left():
     ticket_type = TicketTypeFactory(event__status=EventStatus.PUBLISHED, quantity=2)
 
     with pytest.raises(ReservationError, match="Not enough tickets left"):
-        reserve_tickets(user=UserFactory(), ticket_type=ticket_type, quantity=3)
+        reserve(UserFactory(), ticket_type, 3)
 
     assert Reservation.objects.count() == 0
 
@@ -67,7 +73,7 @@ def test_cannot_reserve_when_event_is_not_published(status):
     ticket_type = TicketTypeFactory(event__status=status)
 
     with pytest.raises(ReservationError, match="not open for reservations"):
-        reserve_tickets(user=UserFactory(), ticket_type=ticket_type, quantity=1)
+        reserve(UserFactory(), ticket_type, 1)
 
 
 def test_cannot_reserve_after_event_has_started():
@@ -77,17 +83,17 @@ def test_cannot_reserve_after_event_has_started():
     )
 
     with pytest.raises(ReservationError, match="already started"):
-        reserve_tickets(user=UserFactory(), ticket_type=ticket_type, quantity=1)
+        reserve(UserFactory(), ticket_type, 1)
 
 
 def test_new_reservation_replaces_old_hold_and_keeps_its_time():
     # Arrange: a user with a hold of 2
     user = UserFactory()
     ticket_type = TicketTypeFactory(event__status=EventStatus.PUBLISHED, quantity=10)
-    old = reserve_tickets(user=user, ticket_type=ticket_type, quantity=2)
+    old = reserve(user, ticket_type, 2)
 
     # Act: the same user asks for 3
-    new = reserve_tickets(user=user, ticket_type=ticket_type, quantity=3)
+    new = reserve(user, ticket_type, 3)
 
     # Assert
     old.refresh_from_db()
@@ -100,11 +106,11 @@ def test_failed_change_keeps_old_hold():
     # Arrange: only 2 tickets, and the user holds both
     user = UserFactory()
     ticket_type = TicketTypeFactory(event__status=EventStatus.PUBLISHED, quantity=2)
-    old = reserve_tickets(user=user, ticket_type=ticket_type, quantity=2)
+    old = reserve(user, ticket_type, 2)
 
     # Act: asks for 3, which isn't possible
     with pytest.raises(ReservationError, match="Not enough tickets left"):
-        reserve_tickets(user=user, ticket_type=ticket_type, quantity=3)
+        reserve(user, ticket_type, 3)
 
     # Assert: the old hold is still there
     old.refresh_from_db()
@@ -115,7 +121,7 @@ def test_cannot_reserve_more_than_the_limit():
     ticket_type = TicketTypeFactory(event__status=EventStatus.PUBLISHED)
 
     with pytest.raises(ReservationError, match="ticket limit"):
-        reserve_tickets(user=UserFactory(), ticket_type=ticket_type, quantity=6)
+        reserve(UserFactory(), ticket_type, 6)
 
 
 def test_bought_tickets_count_toward_the_limit():
@@ -129,17 +135,17 @@ def test_bought_tickets_count_toward_the_limit():
     )
 
     with pytest.raises(ReservationError, match="ticket limit"):
-        reserve_tickets(user=user, ticket_type=ticket_type, quantity=3)
+        reserve(user, ticket_type, 3)
 
-    assert reserve_tickets(user=user, ticket_type=ticket_type, quantity=2)
+    assert reserve(user, ticket_type, 2)
 
 
 def test_old_hold_does_not_count_toward_the_limit():
     user = UserFactory()
     ticket_type = TicketTypeFactory(event__status=EventStatus.PUBLISHED)
-    reserve_tickets(user=user, ticket_type=ticket_type, quantity=2)
+    reserve(user, ticket_type, 2)
 
-    reservation = reserve_tickets(user=user, ticket_type=ticket_type, quantity=5)
+    reservation = reserve(user, ticket_type, 5)
 
     assert reservation.items.get().quantity == 5
 
@@ -201,9 +207,7 @@ def test_only_pending_reservation_can_be_cancelled(status):
 def test_reserve_tickets_saves_event_and_item():
     ticket_type = TicketTypeFactory(event__status=EventStatus.PUBLISHED)
 
-    reservation = reserve_tickets(
-        user=UserFactory(), ticket_type=ticket_type, quantity=2
-    )
+    reservation = reserve(UserFactory(), ticket_type, 2)
 
     assert reservation.event == ticket_type.event
     item = reservation.items.get()
@@ -225,7 +229,7 @@ def test_limit_counts_all_ticket_types_of_the_event():
     )
 
     with pytest.raises(ReservationError, match="ticket limit"):
-        reserve_tickets(user=user, ticket_type=regular, quantity=3)
+        reserve(user, regular, 3)
 
 
 def test_user_has_one_hold_per_event():
@@ -233,9 +237,9 @@ def test_user_has_one_hold_per_event():
     event = EventFactory(status=EventStatus.PUBLISHED)
     vip = TicketTypeFactory(event=event)
     regular = TicketTypeFactory(event=event)
-    old = reserve_tickets(user=user, ticket_type=vip, quantity=2)
+    old = reserve(user, vip, 2)
 
-    reserve_tickets(user=user, ticket_type=regular, quantity=1)
+    reserve(user, regular, 1)
 
     old.refresh_from_db()
     assert old.status == ReservationStatus.CANCELLED
@@ -257,3 +261,38 @@ def test_cannot_cancel_reservation_confirmed_in_another_tab():
 
     with pytest.raises(ReservationError, match="Only pending"):
         cancel_reservation(reservation=old_copy)
+
+
+def test_reserve_several_ticket_types():
+    event = EventFactory(status=EventStatus.PUBLISHED)
+    vip = TicketTypeFactory(event=event, quantity=10)
+    regular = TicketTypeFactory(event=event, quantity=10)
+
+    reservation = reserve_tickets(
+        user=UserFactory(), event=event, items=[(vip, 2), (regular, 3)]
+    )
+
+    assert reservation.items.count() == 2
+    assert tickets_left(vip) == 8
+    assert tickets_left(regular) == 7
+
+
+def test_limit_counts_all_requested_ticket_types():
+    event = EventFactory(status=EventStatus.PUBLISHED)
+    vip = TicketTypeFactory(event=event)
+    regular = TicketTypeFactory(event=event)
+
+    with pytest.raises(ReservationError, match="ticket limit"):
+        reserve_tickets(user=UserFactory(), event=event, items=[(vip, 3), (regular, 3)])
+
+
+def test_nothing_is_reserved_if_one_ticket_type_is_sold_out():
+    event = EventFactory(status=EventStatus.PUBLISHED)
+    vip = TicketTypeFactory(event=event, quantity=10)
+    regular = TicketTypeFactory(event=event, quantity=1)
+
+    with pytest.raises(ReservationError, match="Not enough tickets left"):
+        reserve_tickets(user=UserFactory(), event=event, items=[(vip, 2), (regular, 2)])
+
+    assert Reservation.objects.count() == 0
+    assert tickets_left(vip) == 10
